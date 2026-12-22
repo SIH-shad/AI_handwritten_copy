@@ -1,0 +1,9 @@
+data/words/
+data/pages/*
+!data/pages/.gitkeep
+weights/
+vendor/
+out/
+__pycache__/
+*.pyc
+.pytest_cache/

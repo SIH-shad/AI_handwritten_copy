@@ -1,0 +1,12 @@
+diffusers
+transformers
+timm
+einops
+huggingface_hub
+opencv-python-headless
+pillow
+numpy
+pytest
+omegaconf
+torch
+torchvision

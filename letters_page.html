@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My handwriting</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 16px; background: #eee; color: #222; }
+  textarea { width: 100%; height: 130px; font-size: 16px; padding: 8px; box-sizing: border-box; }
+  button { font-size: 16px; padding: 8px 16px; margin: 8px 8px 8px 0; }
+  canvas { width: 100%; background: #fff; box-shadow: 0 1px 6px #0003; }
+  #note { color: #a00; }
+</style>
+</head>
+<body>
+<h1>My handwriting</h1>
+<textarea id="text">I want to keep this old camera in my room.
+"Where is it?" she asked at 10:30.</textarea>
+<div>
+  <button id="again">Write again</button>
+  <button id="save">Download picture</button>
+</div>
+<p id="note"></p>
+<canvas id="page"></canvas>
+<script>
+const GLYPHS = __GLYPHS__, X = __X__;
+const WIDTH = 1600, MARGIN = 70, LINE = X * 3.6;
+const SWAP = {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-", "\u2026": "...", "\u00a0": " ", "\t": " "};
+const box = document.getElementById("text"), canvas = document.getElementById("page");
+const jitter = n => (Math.random() * 2 - 1) * n;
+let images = {}, last = {};
+
+function pick(ch) {
+  const list = images[ch];
+  let i = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && i === last[ch]) i = (i + 1) % list.length;
+  last[ch] = i;
+  return list[i];
+}
+
+function draw() {
+  const text = box.value.replace(/[\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00a0\t]/g, c => SWAP[c]).replace(/\r/g, "");
+  const missing = new Set(), placed = [];
+  let x = MARGIN, y = MARGIN + X * 2;
+  const newLine = () => { x = MARGIN; y += LINE; };
+  text.split("\n").forEach((paragraph, n) => {
+    if (n) newLine();
+    for (const word of paragraph.split(" ")) {
+      const letters = [];
+      for (const ch of word) {
+        if (images[ch]) letters.push(pick(ch)); else missing.add(ch);
+      }
+      const width = letters.reduce((sum, g) => sum + g.w + X * 0.22, 0);
+      if (x > MARGIN && x + width > WIDTH - MARGIN) newLine();
+      for (const g of letters) {
+        if (x + g.w > WIDTH - MARGIN) newLine();
+        placed.push([g, x, y + g.below - g.h + jitter(X * 0.03)]);
+        x += g.w + X * 0.22 + jitter(X * 0.04);
+      }
+      x += X * 1.3 + jitter(X * 0.15);
+    }
+  });
+  canvas.width = WIDTH;
+  canvas.height = y + X + MARGIN;
+  const c = canvas.getContext("2d");
+  c.fillStyle = "#fff";
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  for (const [g, px, py] of placed) c.drawImage(g.img, px, py, g.w, g.h);
+  document.getElementById("note").textContent =
+    missing.size ? "No handwriting sample for: " + [...missing].join(" ") : "";
+}
+
+const loading = [];
+for (const [ch, list] of Object.entries(GLYPHS)) {
+  images[ch] = list.map(g => {
+    const img = new Image();
+    loading.push(new Promise(done => { img.onload = done; }));
+    img.src = g.src;
+    return { img, w: g.w, h: g.h, below: g.below };
+  });
+}
+Promise.all(loading).then(() => {
+  draw();
+  box.addEventListener("input", draw);
+  document.getElementById("again").onclick = draw;
+  document.getElementById("save").onclick = () => {
+    const link = document.createElement("a");
+    link.download = "my_handwriting.png";
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+  };
+});
+</script>
+</body>
+</html>
