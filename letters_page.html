@@ -14,6 +14,9 @@
 </head>
 <body>
 <h1>My handwriting</h1>
+<p><label><b>Read text from an image:</b> <input type="file" id="photo" accept="image/*"></label>
+<br><small>Works best with a clear image of printed or typed English. Needs internet. Check the text before using it.</small></p>
+<p id="status"></p>
 <textarea id="text">I want to keep this old camera in my room.
 "Where is it?" she asked at 10:30.</textarea>
 <div>
@@ -70,6 +73,41 @@ function draw() {
     missing.size ? "No handwriting sample for: " + [...missing].join(" ") : "";
 }
 
+// The reader is only downloaded the first time an image is chosen.
+function loadReader() {
+  return new Promise((done, fail) => {
+    if (window.Tesseract) return done();
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js";
+    script.onload = done;
+    script.onerror = () => { script.remove(); fail(new Error("no internet")); };
+    document.head.appendChild(script);
+  });
+}
+
+async function readImage(event) {
+  const file = event.target.files[0], status = document.getElementById("status");
+  if (!file) return;
+  status.textContent = "Reading the image, please wait...";
+  try {
+    await loadReader();
+    const worker = await Tesseract.createWorker("eng");
+    const { data } = await worker.recognize(file);
+    await worker.terminate();
+    if (data.text.trim()) {
+      box.value = data.text.trim();
+      draw();
+      status.textContent = "Done. Check the text in the box and fix any mistakes.";
+    } else {
+      status.textContent = "No text found in that image.";
+    }
+  } catch (error) {
+    status.textContent = "Could not read the image. Check your internet and try a clearer picture.";
+    console.error(error);
+  }
+  event.target.value = "";
+}
+
 const loading = [];
 for (const [ch, list] of Object.entries(GLYPHS)) {
   images[ch] = list.map(g => {
@@ -83,6 +121,7 @@ Promise.all(loading).then(() => {
   draw();
   box.addEventListener("input", draw);
   document.getElementById("again").onclick = draw;
+  document.getElementById("photo").onchange = readImage;
   document.getElementById("save").onclick = () => {
     const link = document.createElement("a");
     link.download = "my_handwriting.png";
