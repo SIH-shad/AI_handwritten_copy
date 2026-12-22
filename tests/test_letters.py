@@ -22,3 +22,12 @@ def test_each_character_is_one_box_with_a_baseline():
 def test_wrong_count_is_reported():
     with pytest.raises(ValueError, match="found 7"):
         character_boxes(page(), ["abc"])
+
+
+def test_letters_sit_on_one_straight_line():
+    from build_letters_page import X, place
+
+    assert place("a", 20, 37) == (round(20 * X / 37), X, 0)  # same height, on the line
+    assert place("b", 20, 60)[2] == 0 and place("H", 30, 70)[2] == 0
+    w, h, below = place("y", 30, 70, unit=37)
+    assert below == h - X > 0  # top lines up with other letters, tail hangs below

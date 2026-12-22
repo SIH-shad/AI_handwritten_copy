@@ -14,6 +14,21 @@ X = 40  # x-height of stored letters, in pixels
 SMALL = set("acemnorsuvwxz")
 
 
+def place(ch: str, w: int, h: int, unit: float | None = None) -> tuple[int, int, int]:
+    """Stored (width, height, pixels below the line) for a letter or digit of w x h photo pixels."""
+    unit = unit or h
+    if ch in SMALL:  # a, o, n ... all get one height, so their tops line up too
+        return max(1, round(w * X / h)), X, 0
+    width, height = max(1, round(w * X / unit)), max(1, round(h * X / unit))
+    if ch in "gpqy":
+        return width, height, max(0, height - X)
+    if ch == "j":
+        return width, height, max(0, height - round(1.5 * X))
+    if ch == "f":
+        return width, height, max(0, height - round(1.6 * X))
+    return width, height, 0
+
+
 def glyph(clean, box, unit):
     ch, x, y, w, h, baseline = box
     if ch in ".,:;'\"":
@@ -23,15 +38,16 @@ def glyph(clean, box, unit):
     ink = 255.0 - clean[y:y + h, x:x + w]
     strong = max(np.percentile(ink[ink > 20], 90), 60)
     alpha = np.clip(ink * 340 / strong, 0, 255).astype(np.uint8)
-    size = (max(1, round(w * X / unit)), max(1, round(h * X / unit)))
+    if ch.isalnum():
+        width, height, below = place(ch, w, h, unit)
+    else:
+        width, height = max(1, round(w * X / unit)), max(1, round(h * X / unit))
+        below = -SHAPES.get(ch, (1, 0))[1] * X
+    size = (width, height)
     alpha = cv2.resize(alpha, size, interpolation=cv2.INTER_AREA)
     rgba = np.dstack([np.full_like(alpha, 40)] * 3 + [alpha])
     png = base64.b64encode(cv2.imencode(".png", rgba)[1]).decode()
-    if ch.isalnum():  # keep exactly where you wrote it on the line
-        below = (y + h - baseline) * X / unit
-    else:
-        below = -SHAPES.get(ch, (1, 0))[1] * X
-    return ch, {"src": "data:image/png;base64," + png, "w": size[0], "h": size[1], "below": round(float(below), 1)}
+    return ch, {"src": "data:image/png;base64," + png, "w": size[0], "h": size[1], "below": below}
 
 
 def main() -> None:
@@ -40,6 +56,8 @@ def main() -> None:
     p.add_argument("--letters2", required=True, help="upright photo: a-z twice")
     p.add_argument("--digits", required=True, help="upright photo: digits and punctuation")
     p.add_argument("--out", default="out/my_handwriting.html")
+    p.add_argument("--drop", nargs="*", default=[], metavar="PAGE:CHARS",
+                   help="leave out bad samples, e.g. letters1:el")
     a = p.parse_args()
 
     pages = {}
@@ -59,6 +77,8 @@ def main() -> None:
     glyphs: dict[str, list] = {}
     for key, (clean, boxes) in pages.items():
         for box in boxes:
+            if any(d.split(":")[0] == key and box[0] in d.split(":")[1] for d in a.drop):
+                continue
             ch, g = glyph(clean, box, units[key])
             glyphs.setdefault(ch, []).append(g)
 
